@@ -800,8 +800,13 @@ func runSEC008(check checks.Check, item map[string]any, cache map[string][]map[s
 
 func runSEC011(check checks.Check, item map[string]any, cache map[string][]map[string]any) ([]Finding, error) {
 	var findings []Finding
-	for _, container := range containersOnly(item) {
-		if asInt64(mustResolve(container, "securityContext.runAsUser")) != 0 {
+	podUser, podUserSet := readRunAsUser(item, "spec.securityContext.runAsUser")
+	for _, container := range allContainers(item) {
+		user, userSet := readRunAsUser(container, "securityContext.runAsUser")
+		if !userSet {
+			user, userSet = podUser, podUserSet
+		}
+		if !userSet || user != 0 {
 			continue
 		}
 		findings = append(findings, Finding{

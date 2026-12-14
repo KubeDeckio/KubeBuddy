@@ -42,6 +42,14 @@ export function isSystemIsolationTaint(
 
 type SecurityContext = { runAsUser?: unknown; runAsNonRoot?: boolean };
 
+export function isExplicitRootUser(
+  container: SecurityContext = {},
+  pod: SecurityContext = {}
+): boolean {
+  const user = container.runAsUser ?? pod.runAsUser;
+  return typeof user === 'number' && user === 0;
+}
+
 export function rootUserIssue(
   container: SecurityContext = {},
   pod: SecurityContext = {}

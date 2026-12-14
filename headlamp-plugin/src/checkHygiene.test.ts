@@ -3,6 +3,7 @@ import {
   hasResourceLimits,
   hasWildcardRule,
   isBuiltInNamespace,
+  isExplicitRootUser,
   isSystemIsolationTaint,
   namespaceNeedsNetworkPolicy,
   podContainers,
@@ -74,5 +75,13 @@ describe('built-in resources and security evidence', () => {
     );
     expect(rootUserIssue()).toContain('verify the image user');
     expect(rootUserIssue({ runAsUser: 0, runAsNonRoot: true })).toBe('runs as UID 0');
+  });
+
+  it('only reports an explicitly configured effective UID 0', () => {
+    expect(isExplicitRootUser()).toBe(false);
+    expect(isExplicitRootUser({}, { runAsUser: 1000 })).toBe(false);
+    expect(isExplicitRootUser({}, { runAsUser: 0 })).toBe(true);
+    expect(isExplicitRootUser({ runAsUser: 1000 }, { runAsUser: 0 })).toBe(false);
+    expect(isExplicitRootUser({ runAsUser: 0 }, { runAsUser: 1000 })).toBe(true);
   });
 });

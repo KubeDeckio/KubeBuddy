@@ -171,6 +171,29 @@ func TestRootUserChecksOnlyRealContainersAndEffectiveSecurityContext(t *testing.
 	}
 }
 
+func TestExplicitRootUIDCheckUsesEffectiveContainerUser(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		spec  string
+		count int
+	}{
+		{"missing user", `{"containers":[{"name":"web"}]}`, 0},
+		{"non-root pod user", `{"securityContext":{"runAsUser":1000},"containers":[{"name":"web"}]}`, 0},
+		{"inherited root", `{"securityContext":{"runAsUser":0},"containers":[{"name":"web"}]}`, 1},
+		{"container non-root overrides pod root", `{"securityContext":{"runAsUser":0},"containers":[{"name":"web","securityContext":{"runAsUser":1000}}]}`, 0},
+		{"container root overrides pod user", `{"securityContext":{"runAsUser":1000},"containers":[{"name":"web","securityContext":{"runAsUser":0}}]}`, 1},
+		{"init and ephemeral containers", `{"containers":[{"name":"web","securityContext":{"runAsUser":1000}}],"initContainers":[{"name":"init","securityContext":{"runAsUser":0}}],"ephemeralContainers":[{"name":"debug","securityContext":{"runAsUser":0}}]}`, 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			pod := correctionDocument(t, `{"metadata":{"name":"test","namespace":"app"},"spec":`+tt.spec+`}`)
+			findings, err := runSEC011(checks.Check{}, pod, nil)
+			if err != nil || len(findings) != tt.count {
+				t.Fatalf("got %v, %v; want %d findings", findings, err, tt.count)
+			}
+		})
+	}
+}
+
 func TestPodAuditChecksIncludeInitContainers(t *testing.T) {
 	pod := correctionDocument(t, `{"metadata":{"name":"app","namespace":"test"},"spec":{"containers":[{"name":"web","resources":{"limits":{"memory":"128Mi"}},"securityContext":{"runAsNonRoot":true,"readOnlyRootFilesystem":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}],"initContainers":[{"name":"init","securityContext":{"capabilities":{"add":["NET_ADMIN"]}}}]}}`)
 	for _, tt := range []struct {

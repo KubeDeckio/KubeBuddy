@@ -55,7 +55,7 @@ import type { Theme } from '@mui/material/styles';
 import React from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import YAML from 'yaml';
-import { hasResourceLimits, hasWildcardRule, isBuiltInNamespace, isSystemIsolationTaint, namespaceNeedsNetworkPolicy, podContainers, rootUserIssue } from './checkHygiene';
+import { hasResourceLimits, hasWildcardRule, isBuiltInNamespace, isExplicitRootUser, isSystemIsolationTaint, namespaceNeedsNetworkPolicy, podContainers, rootUserIssue } from './checkHygiene';
 import {
   GeneratedCheck,
   GeneratedExpression,
@@ -2919,7 +2919,14 @@ function podSecurityHandlers(resources: ResourceStates): Record<string, Finding[
     )))),
     SEC009: pods.flatMap(pod => containers(pod).filter(container => !(container?.securityContext?.capabilities?.drop || []).some((value: any) => String(value).toLowerCase() === 'all')).map(container => finding(pod, `Container ${container.name} does not drop ALL capabilities`, `Container ${container.name} does not drop ALL capabilities`, containerYamlOptions(pod, container, 'securityContext.capabilities.drop', container?.securityContext?.capabilities?.drop || [])))),
     SEC010: pods.flatMap(pod => (json(pod)?.spec?.volumes || []).filter((volume: any) => volume.hostPath?.path).map((volume: any) => finding(pod, `hostPath volume ${volume.name}: ${volume.hostPath.path}`, `hostPath volume ${volume.name}: ${volume.hostPath.path}`, { yamlPath: `spec.volumes[name=${volume.name || 'unknown'}].hostPath`, yamlValue: volume.hostPath }))),
-    SEC011: pods.flatMap(pod => containers(pod, false).filter(container => Number(container?.securityContext?.runAsUser || 0) === 0).map(container => finding(pod, `Container ${container.name} runs as UID 0`, `Container ${container.name} runs as UID 0`, containerYamlOptions(pod, container, 'securityContext.runAsUser', container?.securityContext?.runAsUser || 0)))),
+    SEC011: pods.flatMap(pod => allPodContainers(pod).filter(container =>
+      isExplicitRootUser(container?.securityContext || {}, json(pod)?.spec?.securityContext || {})
+    ).map(container => {
+      const options = runAsUserValue(container?.securityContext?.runAsUser).set
+        ? containerYamlOptions(pod, container, 'securityContext.runAsUser')
+        : { yamlPath: 'spec.securityContext.runAsUser', yamlValue: 0 };
+      return finding(pod, `Container ${container.name} runs as UID 0`, `Container ${container.name} runs as UID 0`, options);
+    })),
     SEC012: pods.flatMap(pod => containers(pod).filter(container => (container?.securityContext?.capabilities?.add || []).length > 0).map(container => finding(pod, `Container ${container.name} adds capabilities`, `Container ${container.name} adds capabilities`, containerYamlOptions(pod, container, 'securityContext.capabilities.add')))),
     SEC013: pods.flatMap(pod => (json(pod)?.spec?.volumes || []).filter((volume: any) => volume.emptyDir).map((volume: any) => finding(pod, `emptyDir volume ${volume.name}`, `emptyDir volume ${volume.name}`, { yamlPath: `spec.volumes[name=${volume.name || 'unknown'}].emptyDir`, yamlValue: volume.emptyDir }))),
     SEC016: pods.flatMap(pod => containers(pod).filter(container => container?.securityContext?.windowsOptions?.hostProcess).map(container => finding(pod, `Windows HostProcess container ${container.name}`, `Windows HostProcess container ${container.name}`, containerYamlOptions(pod, container, 'securityContext.windowsOptions.hostProcess')))),
