@@ -2332,7 +2332,7 @@ export const KUBERNETES_CHECKS: GeneratedCheck[] = [
     "description": "Detects secrets exposed through environment variables.",
     "failMessage": "Secret is exposed through an environment variable.",
     "recommendation": "Avoid exposing secrets in environment variables. Mount secrets as volumes instead.",
-    "recommendationHtml": "<ul>\n  <li>Use secret volumes instead of env vars to reduce accidental exposure.</li>\n  <li>Avoid using <code>valueFrom.secretKeyRef</code> in <code>env</code>.</li>\n  <li>Limit permissions to read secrets.</li>\n</ul>",
+    "recommendationHtml": "<ul>\n  <li>Use secret volumes instead of env vars to reduce accidental exposure.</li>\n  <li>Avoid using <code>valueFrom.secretKeyRef</code> in <code>env</code> and <code>secretRef</code> in <code>envFrom</code>.</li>\n  <li>Limit permissions to read secrets.</li>\n</ul>",
     "url": "https://kubernetes.io/docs/concepts/configuration/secret/",
     "resourceKind": "Pod",
     "nativeHandler": "SEC008",

@@ -18,6 +18,46 @@ func correctionDocument(t *testing.T, raw string) map[string]any {
 	return document
 }
 
+func TestPodSecurityAndHygieneChecks(t *testing.T) {
+	tests := []struct {
+		id      string
+		failing string
+		passing string
+	}{
+		{"SEC002", `{"spec":{"hostPID":true}}`, `{"spec":{"hostPID":false,"hostNetwork":false}}`},
+		{"SEC005", `{"spec":{"hostIPC":true}}`, `{"spec":{"hostIPC":false}}`},
+		{"SEC007", `{"metadata":{"name":"app","labels":{"pod-security.kubernetes.io/warn":"restricted"}}}`, `{"metadata":{"name":"app","labels":{"pod-security.kubernetes.io/enforce":"restricted"}}}`},
+		{"SEC008", `{"spec":{"ephemeralContainers":[{"name":"debug","envFrom":[{"secretRef":{"name":"credentials"}}]}]}}`, `{"spec":{"containers":[{"name":"web","envFrom":[{"configMapRef":{"name":"settings"}}]}]}}`},
+		{"SEC013", `{"spec":{"volumes":[{"name":"scratch","emptyDir":{}}]}}`, `{"spec":{"volumes":[{"name":"config","configMap":{"name":"config"}}]}}`},
+		{"SEC016", `{"spec":{"ephemeralContainers":[{"name":"debug","securityContext":{"seccompProfile":{"type":"Unconfined"}}}]}}`, `{"spec":{"securityContext":{"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"web"}]}}`},
+		{"SEC017", `{"spec":{"initContainers":[{"name":"init","securityContext":{"procMount":"Unmasked"}}]}}`, `{"spec":{"containers":[{"name":"web","securityContext":{"procMount":"Default"}}]}}`},
+		{"SEC019", `{"metadata":{"annotations":{"container.apparmor.security.beta.kubernetes.io/web":"unconfined"}}}`, `{"metadata":{"annotations":{"container.apparmor.security.beta.kubernetes.io/web":"runtime/default"}}}`},
+		{"SEC020", `{"spec":{"containers":[{"name":"web"}]}}`, `{"spec":{"securityContext":{"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"web"}]}}`},
+		{"SEC021", `{"spec":{"containers":[{"name":"web","ports":[{"hostPort":8080}]}]}}`, `{"spec":{"containers":[{"name":"web","ports":[{"containerPort":8080}]}]}}`},
+		{"SEC022", `{"metadata":{"namespace":"app"},"spec":{"containers":[{"name":"web","envFrom":[{"secretRef":{"name":"missing"}}]}]}}`, `{"metadata":{"namespace":"app"},"spec":{"containers":[{"name":"web","envFrom":[{"secretRef":{"name":"missing","optional":true}}]}]}}`},
+		{"SEC023", `{"spec":{"securityContext":{"sysctls":[{"name":"kernel.core_pattern","value":"x"}]}}}`, `{"spec":{"securityContext":{"sysctls":[{"name":"net.ipv4.tcp_syncookies","value":"1"}]}}}`},
+		{"POD011", `{"spec":{"shareProcessNamespace":true}}`, `{"spec":{"shareProcessNamespace":false}}`},
+		{"POD012", `{"spec":{"terminationGracePeriodSeconds":0}}`, `{"spec":{"terminationGracePeriodSeconds":30}}`},
+		{"POD013", `{"spec":{"containers":[{"name":"web","volumeMounts":[{"name":"vol","mountPropagation":"Bidirectional"}]}]}}`, `{"spec":{"containers":[{"name":"web","volumeMounts":[{"name":"vol","mountPropagation":"HostToContainer"}]}]}}`},
+	}
+	for _, tt := range tests {
+		for _, scenario := range []struct {
+			name string
+			doc  string
+			want int
+		}{{"finding", tt.failing, 1}, {"no finding", tt.passing, 0}} {
+			t.Run(tt.id+"/"+scenario.name, func(t *testing.T) {
+				item := correctionDocument(t, scenario.doc)
+				cache := map[string][]map[string]any{"secrets": {}}
+				findings, handled, err := executeNativeHandler(checks.Check{ID: tt.id}, []map[string]any{item}, cache)
+				if err != nil || !handled || len(findings) != scenario.want {
+					t.Fatalf("got %d findings, handled=%t, error=%v; want %d", len(findings), handled, err, scenario.want)
+				}
+			})
+		}
+	}
+}
+
 func TestCorrectedAKSCatalogue(t *testing.T) {
 	catalogue, err := checks.LoadCatalog(filepath.Join("..", "..", "checks", "aks"))
 	if err != nil {

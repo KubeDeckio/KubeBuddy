@@ -55,7 +55,7 @@ import type { Theme } from '@mui/material/styles';
 import React from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import YAML from 'yaml';
-import { hasResourceLimits, hasWildcardRule, isBuiltInNamespace, isExplicitRootUser, isSystemIsolationTaint, namespaceNeedsNetworkPolicy, podContainers, rootUserIssue } from './checkHygiene';
+import { hasResourceLimits, hasWildcardRule, isBuiltInNamespace, isExplicitRootUser, isSystemIsolationTaint, namespaceNeedsNetworkPolicy, podContainers, rootUserIssue, secretEnvironmentReferences, unconfinedSeccompTargets } from './checkHygiene';
 import {
   GeneratedCheck,
   GeneratedExpression,
@@ -2911,12 +2911,15 @@ function podSecurityHandlers(resources: ResourceStates): Record<string, Finding[
       const context = container?.securityContext;
       return !context || context.runAsNonRoot !== true || context.readOnlyRootFilesystem !== true || context.allowPrivilegeEscalation !== false;
     }).map(container => finding(pod, `Container ${container.name} missing hardened securityContext`, `Container ${container.name} missing hardened securityContext`, containerYamlOptions(pod, container, 'securityContext', container.securityContext || {})))),
-    SEC008: pods.flatMap(pod => containers(pod).flatMap(container => (container.env || []).filter((env: any) => env?.valueFrom?.secretKeyRef?.name).map((env: any) => finding(
-      pod,
-      `Secret exposed through env ${env.name} in ${container.name}`,
-      `Secret exposed through env ${env.name} in ${container.name}`,
-      containerYamlOptions(pod, container, `env[name=${env.name || 'unknown'}].valueFrom.secretKeyRef`, env.valueFrom.secretKeyRef)
-    )))),
+    SEC008: pods.flatMap(pod => allPodContainers(pod).flatMap(container => secretEnvironmentReferences(container).map(reference => {
+      const details = reference.kind === 'env'
+        ? `Secret exposed through env ${reference.name} in ${container.name}`
+        : `Secret ${reference.secret.name} exposed through envFrom in ${container.name}`;
+      const options = reference.kind === 'env'
+        ? containerYamlOptions(pod, container, `env[name=${reference.name || 'unknown'}].valueFrom.secretKeyRef`, reference.secret)
+        : containerYamlOptions(pod, container, 'envFrom', container.envFrom);
+      return finding(pod, details, details, options);
+    }))),
     SEC009: pods.flatMap(pod => containers(pod).filter(container => !(container?.securityContext?.capabilities?.drop || []).some((value: any) => String(value).toLowerCase() === 'all')).map(container => finding(pod, `Container ${container.name} does not drop ALL capabilities`, `Container ${container.name} does not drop ALL capabilities`, containerYamlOptions(pod, container, 'securityContext.capabilities.drop', container?.securityContext?.capabilities?.drop || [])))),
     SEC010: pods.flatMap(pod => (json(pod)?.spec?.volumes || []).filter((volume: any) => volume.hostPath?.path).map((volume: any) => finding(pod, `hostPath volume ${volume.name}: ${volume.hostPath.path}`, `hostPath volume ${volume.name}: ${volume.hostPath.path}`, { yamlPath: `spec.volumes[name=${volume.name || 'unknown'}].hostPath`, yamlValue: volume.hostPath }))),
     SEC011: pods.flatMap(pod => allPodContainers(pod).filter(container =>
@@ -2929,7 +2932,13 @@ function podSecurityHandlers(resources: ResourceStates): Record<string, Finding[
     })),
     SEC012: pods.flatMap(pod => containers(pod).filter(container => (container?.securityContext?.capabilities?.add || []).length > 0).map(container => finding(pod, `Container ${container.name} adds capabilities`, `Container ${container.name} adds capabilities`, containerYamlOptions(pod, container, 'securityContext.capabilities.add')))),
     SEC013: pods.flatMap(pod => (json(pod)?.spec?.volumes || []).filter((volume: any) => volume.emptyDir).map((volume: any) => finding(pod, `emptyDir volume ${volume.name}`, `emptyDir volume ${volume.name}`, { yamlPath: `spec.volumes[name=${volume.name || 'unknown'}].emptyDir`, yamlValue: volume.emptyDir }))),
-    SEC016: pods.flatMap(pod => containers(pod).filter(container => container?.securityContext?.windowsOptions?.hostProcess).map(container => finding(pod, `Windows HostProcess container ${container.name}`, `Windows HostProcess container ${container.name}`, containerYamlOptions(pod, container, 'securityContext.windowsOptions.hostProcess')))),
+    SEC016: pods.flatMap(pod => unconfinedSeccompTargets(json(pod)?.spec || {}).map(target => {
+      if (target.scope === 'pod') {
+        return finding(pod, 'Pod seccomp profile is Unconfined', 'Pod seccomp profile is Unconfined', { yamlPath: 'spec.securityContext.seccompProfile.type', yamlValue: 'Unconfined' });
+      }
+      const { container } = target;
+      return finding(pod, `Container ${container.name} seccomp profile is Unconfined`, `Container ${container.name} seccomp profile is Unconfined`, containerYamlOptions(pod, container, 'securityContext.seccompProfile.type'));
+    })),
     SEC017: pods.flatMap(pod => containers(pod).filter(container => container?.securityContext?.procMount === 'Unmasked').map(container => finding(pod, `Container ${container.name} uses Unmasked procMount`, `Container ${container.name} uses Unmasked procMount`, containerYamlOptions(pod, container, 'securityContext.procMount')))),
     SEC019: pods.flatMap(pod => [
       ...Object.entries(objectAnnotations(pod))

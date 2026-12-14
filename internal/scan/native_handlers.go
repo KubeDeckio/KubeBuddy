@@ -794,6 +794,18 @@ func runSEC008(check checks.Check, item map[string]any, cache map[string][]map[s
 				Message:   fmt.Sprintf("Secret %s exposed via env var in container %s", secretName, stringifyLookup(container, "name")),
 			})
 		}
+		for _, envFrom := range asSlice(mustResolve(container, "envFrom")) {
+			secretName := stringifyLookup(envFrom, "secretRef.name")
+			if secretName == "" {
+				continue
+			}
+			findings = append(findings, Finding{
+				Namespace: namespaceOf(item),
+				Resource:  "pod/" + stringifyLookup(item, "metadata.name"),
+				Value:     "envFrom: " + secretName,
+				Message:   fmt.Sprintf("Secret %s exposed via envFrom in container %s", secretName, stringifyLookup(container, "name")),
+			})
+		}
 	}
 	return findings, nil
 }
@@ -3790,6 +3802,15 @@ func getCachedItems(cache map[string][]map[string]any, kind string) ([]map[strin
 	return getItems(currentRuntime.KubeContext, currentRuntime.KubeClient, cache, kind)
 }
 
+func loadRequiredItems(cache map[string][]map[string]any, kinds ...string) error {
+	for _, kind := range kinds {
+		if _, err := getCachedItems(cache, kind); err != nil {
+			return fmt.Errorf("load %s: %w", kind, err)
+		}
+	}
+	return nil
+}
+
 func usedConfigMaps(cache map[string][]map[string]any) (map[string]bool, error) {
 	used := map[string]bool{}
 	for _, kind := range []string{"pods", "deployments", "statefulsets", "daemonsets", "cronjobs", "jobs", "replicasets"} {
@@ -5353,8 +5374,11 @@ func runSEC033(check checks.Check, item map[string]any, cache map[string][]map[s
 }
 
 func runSEC034(check checks.Check, item map[string]any, cache map[string][]map[string]any) ([]Finding, error) {
+	if err := loadRequiredItems(cache, "pods", "deployments", "statefulsets", "daemonsets"); err != nil {
+		return nil, err
+	}
 	var findings []Finding
-	pods := cachedItemsOrLoad(cache, "pods")
+	pods := cache["pods"]
 	for _, workload := range append(allControllerWorkloads(cache), pods...) {
 		for _, container := range containersIncludingInit(podSpecView(workload)) {
 			image := strings.ToLower(stringifyLookup(container, "image"))
@@ -5367,8 +5391,11 @@ func runSEC034(check checks.Check, item map[string]any, cache map[string][]map[s
 }
 
 func runSEC035(check checks.Check, item map[string]any, cache map[string][]map[string]any) ([]Finding, error) {
+	if err := loadRequiredItems(cache, "pods", "deployments", "statefulsets", "daemonsets"); err != nil {
+		return nil, err
+	}
 	var findings []Finding
-	pods := cachedItemsOrLoad(cache, "pods")
+	pods := cache["pods"]
 	for _, workload := range append(allControllerWorkloads(cache), pods...) {
 		for _, container := range containersIncludingInit(podSpecView(workload)) {
 			image := stringifyLookup(container, "image")
@@ -5393,8 +5420,10 @@ func runSEC036(check checks.Check, item map[string]any, cache map[string][]map[s
 }
 
 func runNET021(check checks.Check, item map[string]any, cache map[string][]map[string]any) ([]Finding, error) {
-	pods := cachedItemsOrLoad(cache, "pods")
-	_ = cachedItemsOrLoad(cache, "networkpolicies")
+	if err := loadRequiredItems(cache, "pods", "networkpolicies"); err != nil {
+		return nil, err
+	}
+	pods := cache["pods"]
 	namespaces := map[string]struct{}{}
 	for _, pod := range pods {
 		if ns := namespaceOf(pod); ns != "" {
@@ -5425,10 +5454,16 @@ func runNET022(check checks.Check, item map[string]any, cache map[string][]map[s
 }
 
 func runRBAC007(check checks.Check, item map[string]any, cache map[string][]map[string]any) ([]Finding, error) {
+	if err := loadRequiredItems(cache, "rolebindings", "clusterrolebindings"); err != nil {
+		return nil, err
+	}
 	return broadSubjectBindingFindings(cache), nil
 }
 
 func runRBAC008(check checks.Check, item map[string]any, cache map[string][]map[string]any) ([]Finding, error) {
+	if err := loadRequiredItems(cache, "rolebindings"); err != nil {
+		return nil, err
+	}
 	var findings []Finding
 	for _, rb := range cache["rolebindings"] {
 		ns := namespaceOf(rb)
@@ -5445,6 +5480,9 @@ func runRBAC008(check checks.Check, item map[string]any, cache map[string][]map[
 }
 
 func runRBAC009(check checks.Check, item map[string]any, cache map[string][]map[string]any) ([]Finding, error) {
+	if err := loadRequiredItems(cache, "rolebindings", "clusterrolebindings", "roles", "clusterroles"); err != nil {
+		return nil, err
+	}
 	return defaultSADangerousPermissionFindings(cache), nil
 }
 
@@ -5587,10 +5625,16 @@ func runRBAC011(check checks.Check, item map[string]any, cache map[string][]map[
 }
 
 func runRBAC010(check checks.Check, item map[string]any, cache map[string][]map[string]any) ([]Finding, error) {
+	if err := loadRequiredItems(cache, "rolebindings", "clusterrolebindings", "roles", "clusterroles", "pods"); err != nil {
+		return nil, err
+	}
 	return sensitiveServiceAccountWorkloadFindings(cache), nil
 }
 
 func runWRK017(check checks.Check, item map[string]any, cache map[string][]map[string]any) ([]Finding, error) {
+	if err := loadRequiredItems(cache, "deployments", "statefulsets"); err != nil {
+		return nil, err
+	}
 	var findings []Finding
 	for _, workload := range append(cache["deployments"], cache["statefulsets"]...) {
 		if asInt64(mustResolve(workload, "spec.replicas")) == 1 {
@@ -5601,6 +5645,9 @@ func runWRK017(check checks.Check, item map[string]any, cache map[string][]map[s
 }
 
 func runWRK018(check checks.Check, item map[string]any, cache map[string][]map[string]any) ([]Finding, error) {
+	if err := loadRequiredItems(cache, "deployments"); err != nil {
+		return nil, err
+	}
 	var findings []Finding
 	for _, d := range cache["deployments"] {
 		if stringifyLookup(d, "spec.strategy.type") == "Recreate" {
@@ -5611,6 +5658,9 @@ func runWRK018(check checks.Check, item map[string]any, cache map[string][]map[s
 }
 
 func runWRK019(check checks.Check, item map[string]any, cache map[string][]map[string]any) ([]Finding, error) {
+	if err := loadRequiredItems(cache, "deployments"); err != nil {
+		return nil, err
+	}
 	var findings []Finding
 	for _, d := range cache["deployments"] {
 		if value := mustResolve(d, "spec.revisionHistoryLimit"); value != nil && asInt64(value) == 0 {
@@ -5621,8 +5671,11 @@ func runWRK019(check checks.Check, item map[string]any, cache map[string][]map[s
 }
 
 func runWRK020(check checks.Check, item map[string]any, cache map[string][]map[string]any) ([]Finding, error) {
+	if err := loadRequiredItems(cache, "pods", "deployments", "statefulsets", "daemonsets"); err != nil {
+		return nil, err
+	}
 	var findings []Finding
-	pods := cachedItemsOrLoad(cache, "pods")
+	pods := cache["pods"]
 	for _, workload := range append(allControllerWorkloads(cache), pods...) {
 		spec := podSpecView(workload)
 		var values []string
@@ -5643,6 +5696,9 @@ func runWRK020(check checks.Check, item map[string]any, cache map[string][]map[s
 }
 
 func runWRK021(check checks.Check, item map[string]any, cache map[string][]map[string]any) ([]Finding, error) {
+	if err := loadRequiredItems(cache, "deployments", "statefulsets", "daemonsets"); err != nil {
+		return nil, err
+	}
 	var findings []Finding
 	for _, workload := range allControllerWorkloads(cache) {
 		if stringifyLookup(podSpecView(workload), "spec.priorityClassName") == "" {
@@ -6005,24 +6061,10 @@ func roleHasDangerousPermission(role map[string]any) bool {
 }
 
 func allControllerWorkloads(cache map[string][]map[string]any) []map[string]any {
-	out := append([]map[string]any{}, cachedItemsOrLoad(cache, "deployments")...)
-	out = append(out, cachedItemsOrLoad(cache, "statefulsets")...)
-	out = append(out, cachedItemsOrLoad(cache, "daemonsets")...)
+	out := append([]map[string]any{}, cache["deployments"]...)
+	out = append(out, cache["statefulsets"]...)
+	out = append(out, cache["daemonsets"]...)
 	return out
-}
-
-func cachedItemsOrLoad(cache map[string][]map[string]any, kind string) []map[string]any {
-	if items, ok := cache[kind]; ok {
-		return items
-	}
-	if currentRuntime.KubeClient == nil {
-		return nil
-	}
-	items, err := getCachedItems(cache, kind)
-	if err != nil {
-		return nil
-	}
-	return items
 }
 
 func isSystemNamespaceName(ns string) bool {

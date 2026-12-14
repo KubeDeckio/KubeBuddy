@@ -18,6 +18,56 @@ export function podContainers<T>(spec: {
   ];
 }
 
+type SeccompContainer = {
+  name?: string;
+  securityContext?: { seccompProfile?: { type?: string } };
+};
+
+type SecretReference = { name?: string };
+type SecretEnvironment = {
+  env?: { name?: string; valueFrom?: { secretKeyRef?: SecretReference } }[];
+  envFrom?: { secretRef?: SecretReference }[];
+};
+
+export function secretEnvironmentReferences(container: SecretEnvironment): (
+  | { kind: 'env'; name?: string; secret: SecretReference }
+  | { kind: 'envFrom'; secret: SecretReference }
+)[] {
+  const references: (
+    | { kind: 'env'; name?: string; secret: SecretReference }
+    | { kind: 'envFrom'; secret: SecretReference }
+  )[] = [];
+  for (const env of container.env || []) {
+    if (env.valueFrom?.secretKeyRef?.name) {
+      references.push({ kind: 'env', name: env.name, secret: env.valueFrom.secretKeyRef });
+    }
+  }
+  for (const envFrom of container.envFrom || []) {
+    if (envFrom.secretRef?.name) {
+      references.push({ kind: 'envFrom', secret: envFrom.secretRef });
+    }
+  }
+  return references;
+}
+
+export function unconfinedSeccompTargets<T extends SeccompContainer>(spec: {
+  securityContext?: { seccompProfile?: { type?: string } };
+  containers?: T[];
+  initContainers?: T[];
+  ephemeralContainers?: T[];
+}): ({ scope: 'pod' } | { scope: 'container'; container: T })[] {
+  const targets: ({ scope: 'pod' } | { scope: 'container'; container: T })[] = [];
+  if (spec.securityContext?.seccompProfile?.type === 'Unconfined') {
+    targets.push({ scope: 'pod' });
+  }
+  for (const container of podContainers(spec)) {
+    if (container.securityContext?.seccompProfile?.type === 'Unconfined') {
+      targets.push({ scope: 'container', container });
+    }
+  }
+  return targets;
+}
+
 export function hasResourceLimits(resources?: { limits?: Record<string, unknown> | null } | null): boolean {
   return Object.keys(resources?.limits || {}).length > 0;
 }

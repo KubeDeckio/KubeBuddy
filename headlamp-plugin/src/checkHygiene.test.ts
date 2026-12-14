@@ -8,6 +8,8 @@ import {
   namespaceNeedsNetworkPolicy,
   podContainers,
   rootUserIssue,
+  secretEnvironmentReferences,
+  unconfinedSeccompTargets,
 } from './checkHygiene';
 
 describe('built-in resources and security evidence', () => {
@@ -83,5 +85,34 @@ describe('built-in resources and security evidence', () => {
     expect(isExplicitRootUser({}, { runAsUser: 0 })).toBe(true);
     expect(isExplicitRootUser({ runAsUser: 1000 }, { runAsUser: 0 })).toBe(false);
     expect(isExplicitRootUser({ runAsUser: 0 }, { runAsUser: 1000 })).toBe(true);
+  });
+
+  it('finds unconfined pod and container seccomp profiles, not Windows HostProcess alone', () => {
+    const init = { name: 'init', securityContext: { seccompProfile: { type: 'Unconfined' } } };
+    const debug = { name: 'debug', securityContext: { seccompProfile: { type: 'Unconfined' } } };
+    const web = { name: 'web', securityContext: { seccompProfile: { type: 'RuntimeDefault' }, windowsOptions: { hostProcess: true } } };
+    expect(unconfinedSeccompTargets({
+      securityContext: { seccompProfile: { type: 'Unconfined' } },
+      containers: [web],
+      initContainers: [init],
+      ephemeralContainers: [debug],
+    })).toEqual([{ scope: 'pod' }, { scope: 'container', container: init }, { scope: 'container', container: debug }]);
+    expect(unconfinedSeccompTargets({
+      containers: [web],
+    })).toEqual([]);
+    expect(unconfinedSeccompTargets({})).toEqual([]);
+  });
+
+  it('finds secret env and envFrom references without treating config maps as secrets', () => {
+    const keyRef = { name: 'credentials', key: 'password' };
+    const secretRef = { name: 'other-credentials' };
+    expect(secretEnvironmentReferences({
+      env: [{ name: 'PASSWORD', valueFrom: { secretKeyRef: keyRef } }],
+      envFrom: [{ secretRef }, {}],
+    })).toEqual([
+      { kind: 'env', name: 'PASSWORD', secret: keyRef },
+      { kind: 'envFrom', secret: secretRef },
+    ]);
+    expect(secretEnvironmentReferences({ env: [{ name: 'LITERAL' }], envFrom: [{}] })).toEqual([]);
   });
 });

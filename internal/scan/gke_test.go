@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/KubeDeckio/KubeBuddy/internal/checks"
 )
 
 func TestRunGKE(t *testing.T) {
@@ -29,6 +31,39 @@ func TestRunGKE(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("expected GKESEC001 finding from failing cluster fixture")
+	}
+}
+
+func TestGKECatalogueWithContrastingClusterFixtures(t *testing.T) {
+	checksDir := filepath.Join("..", "..", "checks", "gke")
+	catalogue, err := checks.LoadCatalog(checksDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		fixture string
+		failing bool
+	}{
+		{"passing-cluster.json", false},
+		{"failing-cluster.json", true},
+	} {
+		t.Run(tt.fixture, func(t *testing.T) {
+			result, err := RunGKE(GKEOptions{
+				ChecksDir: checksDir,
+				InputFile: filepath.Join("..", "..", "checks", "gke", "testdata", tt.fixture),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Checks) != len(catalogue.Checks) {
+				t.Fatalf("got %d GKE results for %d catalogue checks", len(result.Checks), len(catalogue.Checks))
+			}
+			for _, check := range result.Checks {
+				if (check.Total > 0) != tt.failing || check.SummaryMessage != "" {
+					t.Errorf("%s: findings=%d, summary=%q; want failing=%t", check.ID, check.Total, check.SummaryMessage, tt.failing)
+				}
+			}
+		})
 	}
 }
 

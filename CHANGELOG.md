@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 * The CLI now checks Services for external IPs with NET019 instead of skipping the check, and reports unknown native handlers rather than falling back silently.
 * SEC011 reports only explicitly configured UID 0, respecting pod-level inheritance and container overrides for application, init, and ephemeral containers in the CLI and Headlamp plugin.
+* SEC016 in Headlamp now reports unconfined pod and container seccomp profiles instead of unrelated Windows HostProcess settings.
+* SEC008 detects secrets imported through `envFrom` in the CLI and Headlamp plugin, including ephemeral containers.
+* Synthetic RBAC, workload, security, and network checks load their required resources independently and report API failures rather than silently passing.
 
 ## [0.0.39] - 2026-11-26
 
