@@ -112,6 +112,7 @@ var nativeHandlers = map[string]nativeHandler{
 	"NET016":          runNET016,
 	"NET017":          runNET017,
 	"NET018":          runNET018,
+	"NET019":          runNET019,
 	"NET020":          runNET020,
 	"NET021":          runNET021,
 	"NET022":          runNET022,
@@ -177,6 +178,9 @@ func executeNativeHandler(check checks.Check, items []map[string]any, cache map[
 
 	handler, ok := nativeHandlers[name]
 	if !ok {
+		if strings.TrimSpace(check.NativeHandler) != "" {
+			return nil, true, fmt.Errorf("unknown native handler %q", name)
+		}
 		return nil, false, nil
 	}
 
@@ -1767,6 +1771,20 @@ func runNET018(check checks.Check, item map[string]any, cache map[string][]map[s
 		}
 	}
 	return findings, nil
+}
+
+func runNET019(check checks.Check, item map[string]any, cache map[string][]map[string]any) ([]Finding, error) {
+	externalIPs := asStringList(mustResolve(item, "spec.externalIPs"))
+	if len(externalIPs) == 0 {
+		return nil, nil
+	}
+	value := strings.Join(externalIPs, ", ")
+	return []Finding{{
+		Namespace: namespaceOf(item),
+		Resource:  "service/" + stringifyLookup(item, "metadata.name"),
+		Value:     value,
+		Message:   "Service uses external IPs: " + value,
+	}}, nil
 }
 
 func runNET020(check checks.Check, item map[string]any, cache map[string][]map[string]any) ([]Finding, error) {

@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 * Updated Headlamp development dependencies to address advisories affecting `cross-spawn`, `css-what`, `glob`, `minimatch`, `tar`, `terser`, and `ws`.
 * The low-severity `elliptic` development dependency advisory remains unresolved because no patched release is available.
 
+### Fixed
+
+* The CLI now checks Services for external IPs with NET019 instead of skipping the check, and reports unknown native handlers rather than falling back silently.
+
 ## [0.0.39] - 2026-11-26
 
 ### Added

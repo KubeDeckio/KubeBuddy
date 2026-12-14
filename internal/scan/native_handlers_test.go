@@ -7,6 +7,51 @@ import (
 	"github.com/KubeDeckio/KubeBuddy/internal/checks"
 )
 
+func TestKubernetesCatalogNativeHandlersAreRegistered(t *testing.T) {
+	catalog, err := checks.LoadCatalog("../../checks/kubernetes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, check := range catalog.Checks {
+		if check.NativeHandler == "" || check.Prometheus != nil {
+			continue
+		}
+		_, registered, err := executeNativeHandler(check, nil, nil)
+		if err != nil || !registered {
+			t.Errorf("%s: native handler %q is not registered: %v", check.ID, check.NativeHandler, err)
+		}
+	}
+}
+
+func TestExecuteNativeHandlerNET019(t *testing.T) {
+	check := checks.Check{ID: "NET019", NativeHandler: "NET019"}
+	services := []map[string]any{
+		{"metadata": map[string]any{"name": "missing", "namespace": "apps"}},
+		{"metadata": map[string]any{"name": "empty", "namespace": "apps"}, "spec": map[string]any{"externalIPs": []any{}}},
+		{"metadata": map[string]any{"name": "external", "namespace": "apps"}, "spec": map[string]any{"externalIPs": []any{"192.0.2.1", "192.0.2.2"}}},
+	}
+
+	findings, registered, err := executeNativeHandler(check, services, nil)
+	if err != nil || !registered {
+		t.Fatalf("NET019 handler: registered=%t, err=%v", registered, err)
+	}
+	if len(findings) != 1 {
+		t.Fatalf("expected one service with external IPs, got %+v", findings)
+	}
+	got := findings[0]
+	if got.Namespace != "apps" || got.Resource != "service/external" || got.Value != "192.0.2.1, 192.0.2.2" {
+		t.Fatalf("unexpected external IP finding: %+v", got)
+	}
+}
+
+func TestExecuteNativeHandlerRejectsUnknownExplicitHandler(t *testing.T) {
+	check := checks.Check{ID: "CUSTOM", NativeHandler: "unknown"}
+	_, handled, err := executeNativeHandler(check, nil, nil)
+	if !handled || err == nil || !strings.Contains(err.Error(), "unknown") {
+		t.Fatalf("expected unknown handler error, got handled=%t, err=%v", handled, err)
+	}
+}
+
 func TestExecuteNativeHandlerSEC003(t *testing.T) {
 	t.Helper()
 
