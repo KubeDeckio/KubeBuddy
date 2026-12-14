@@ -428,10 +428,10 @@ func TestNewRiskHandlers(t *testing.T) {
 				}},
 				"serviceaccounts": {{
 					"metadata":         map[string]any{"name": "builder", "namespace": "apps"},
-					"imagePullSecrets": []any{map[string]any{"name": "ignored-non-default"}},
+					"imagePullSecrets": []any{map[string]any{"name": "builder-registry"}},
 				}},
 			},
-			want:     1,
+			want:     2,
 			wantText: "registry-creds",
 		},
 		{

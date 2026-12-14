@@ -1,0 +1,73 @@
+{
+  "name": "passing-aks",
+  "sku": {"tier": "Standard"},
+  "identity": {"type": "UserAssigned"},
+  "properties": {
+    "enableRbac": true,
+    "disableLocalAccounts": true,
+    "nodeResourceGroup": "custom-node-group",
+    "currentKubernetesVersion": "1.30.0",
+    "apiServerAccessProfile": {"enablePrivateCluster": true},
+    "aadProfile": {"enableAzureRBAC": true, "managed": true},
+    "securityProfile": {
+      "workloadIdentity": {"enabled": true},
+      "imageCleaner": {"enabled": true},
+      "defender": {"securityMonitoring": {"enabled": true}}
+    },
+    "oidcIssuerProfile": {"enabled": true},
+    "addonProfiles": {
+      "azurepolicy": {"enabled": true},
+      "azureKeyvaultSecretsProvider": {"enabled": true},
+      "omsagent": {"enabled": true},
+      "kubeDashboard": {"enabled": false}
+    },
+    "azureMonitorProfile": {"metrics": {"enabled": true}},
+    "networkProfile": {
+      "networkPolicy": "cilium",
+      "networkPlugin": "azure",
+      "networkDataplane": "cilium"
+    },
+    "ingressProfile": {"webAppRouting": {"enabled": true}},
+    "metricsProfile": {"costAnalysis": {"enabled": true}},
+    "nodeProvisioningProfile": {"mode": "Auto"},
+    "autoUpgradeProfile": {"upgradeChannel": "stable", "nodeOSUpgradeChannel": "NodeImage"},
+    "guardrailsProfile": {"level": "Enforcement"},
+    "workloadAutoScalerProfile": {
+      "verticalPodAutoscaler": {"enabled": true},
+      "keda": {"enabled": true}
+    },
+    "kubeData": {
+      "Constraints": {
+        "items": [
+          {"kind": "K8sAzureV2ContainerAllowedImages", "spec": {"enforcementAction": "deny"}},
+          {"kind": "K8sAzureV2NoPrivilege", "spec": {"enforcementAction": "deny"}}
+        ]
+      }
+    },
+    "agentPoolProfiles": [
+      {
+        "mode": "System",
+        "count": 3,
+        "nodeTaints": ["CriticalAddonsOnly=true:NoSchedule"],
+        "osType": "Linux",
+        "osSKU": "AzureLinux",
+        "osDiskType": "Ephemeral",
+        "vmSize": "Standard_D4s_v5",
+        "availabilityZones": ["1", "2", "3"],
+        "currentOrchestratorVersion": "1.30.0",
+        "enableAutoScaling": true
+      },
+      {
+        "mode": "User",
+        "count": 3,
+        "osType": "Linux",
+        "osSKU": "AzureLinux",
+        "osDiskType": "Ephemeral",
+        "vmSize": "Standard_D4s_v5",
+        "availabilityZones": ["1", "2", "3"],
+        "currentOrchestratorVersion": "1.30.0",
+        "enableAutoScaling": true
+      }
+    ]
+  }
+}

@@ -29,7 +29,7 @@ func TestSyntheticChecksLoadTheirOwnResources(t *testing.T) {
 		empty       bool
 	}
 	var cases []testCase
-	for _, id := range []string{"RBAC007", "RBAC008", "RBAC009", "RBAC010", "WRK017", "WRK018", "WRK019", "SEC034", "SEC035", "NET021", "WRK020", "WRK021"} {
+	for _, id := range []string{"RBAC007", "RBAC008", "RBAC009", "RBAC010", "WRK017", "WRK018", "WRK019", "SEC028", "SEC030", "SEC034", "SEC035", "NET021", "WRK020", "WRK021"} {
 		cases = append(cases, testCase{id: id}, testCase{id: id, empty: true})
 	}
 	cases = append(cases,
@@ -40,6 +40,10 @@ func TestSyntheticChecksLoadTheirOwnResources(t *testing.T) {
 		testCase{id: "WRK017", unavailable: "/apis/apps/v1/deployments"},
 		testCase{id: "WRK018", unavailable: "/apis/apps/v1/deployments"},
 		testCase{id: "WRK019", unavailable: "/apis/apps/v1/deployments"},
+		testCase{id: "SEC028", unavailable: "/api/v1/pods"},
+		testCase{id: "SEC028", unavailable: "/api/v1/serviceaccounts"},
+		testCase{id: "SEC030", unavailable: "/apis/admissionregistration.k8s.io/v1/mutatingwebhookconfigurations"},
+		testCase{id: "SEC030", unavailable: "/apis/admissionregistration.k8s.io/v1/validatingwebhookconfigurations"},
 		testCase{id: "SEC034", unavailable: "/api/v1/pods"},
 		testCase{id: "SEC035", unavailable: "/apis/apps/v1/daemonsets"},
 		testCase{id: "NET021", unavailable: "/apis/networking.k8s.io/v1/networkpolicies"},
@@ -64,7 +68,7 @@ func TestSyntheticChecksLoadTheirOwnResources(t *testing.T) {
 					http.Error(w, "fixture API error", http.StatusInternalServerError)
 					return
 				}
-				if tt.empty && (strings.HasPrefix(r.URL.Path, "/api/v1/") || strings.HasPrefix(r.URL.Path, "/apis/rbac.authorization.k8s.io/v1/") || strings.HasPrefix(r.URL.Path, "/apis/apps/v1/") || strings.HasPrefix(r.URL.Path, "/apis/networking.k8s.io/v1/")) {
+				if tt.empty && (strings.HasPrefix(r.URL.Path, "/api/v1/") || strings.HasPrefix(r.URL.Path, "/apis/rbac.authorization.k8s.io/v1/") || strings.HasPrefix(r.URL.Path, "/apis/apps/v1/") || strings.HasPrefix(r.URL.Path, "/apis/networking.k8s.io/v1/") || strings.HasPrefix(r.URL.Path, "/apis/admissionregistration.k8s.io/v1/")) {
 					fmt.Fprint(w, `{"apiVersion":"v1","kind":"List","items":[]}`)
 					return
 				}
@@ -72,9 +76,11 @@ func TestSyntheticChecksLoadTheirOwnResources(t *testing.T) {
 				case "/api":
 					fmt.Fprint(w, `{"kind":"APIVersions","apiVersion":"v1","versions":["v1"]}`)
 				case "/apis":
-					fmt.Fprint(w, `{"kind":"APIGroupList","apiVersion":"v1","groups":[{"name":"rbac.authorization.k8s.io","versions":[{"groupVersion":"rbac.authorization.k8s.io/v1","version":"v1"}],"preferredVersion":{"groupVersion":"rbac.authorization.k8s.io/v1","version":"v1"}},{"name":"apps","versions":[{"groupVersion":"apps/v1","version":"v1"}],"preferredVersion":{"groupVersion":"apps/v1","version":"v1"}},{"name":"networking.k8s.io","versions":[{"groupVersion":"networking.k8s.io/v1","version":"v1"}],"preferredVersion":{"groupVersion":"networking.k8s.io/v1","version":"v1"}}]}`)
+					fmt.Fprint(w, `{"kind":"APIGroupList","apiVersion":"v1","groups":[{"name":"rbac.authorization.k8s.io","versions":[{"groupVersion":"rbac.authorization.k8s.io/v1","version":"v1"}],"preferredVersion":{"groupVersion":"rbac.authorization.k8s.io/v1","version":"v1"}},{"name":"apps","versions":[{"groupVersion":"apps/v1","version":"v1"}],"preferredVersion":{"groupVersion":"apps/v1","version":"v1"}},{"name":"networking.k8s.io","versions":[{"groupVersion":"networking.k8s.io/v1","version":"v1"}],"preferredVersion":{"groupVersion":"networking.k8s.io/v1","version":"v1"}},{"name":"admissionregistration.k8s.io","versions":[{"groupVersion":"admissionregistration.k8s.io/v1","version":"v1"}],"preferredVersion":{"groupVersion":"admissionregistration.k8s.io/v1","version":"v1"}}]}`)
 				case "/api/v1":
-					fmt.Fprint(w, `{"kind":"APIResourceList","groupVersion":"v1","resources":[{"name":"pods","kind":"Pod","namespaced":true,"verbs":["list"]}]}`)
+					fmt.Fprint(w, `{"kind":"APIResourceList","groupVersion":"v1","resources":[{"name":"pods","kind":"Pod","namespaced":true,"verbs":["list"]},{"name":"serviceaccounts","kind":"ServiceAccount","namespaced":true,"verbs":["list"]}]}`)
+				case "/apis/admissionregistration.k8s.io/v1":
+					fmt.Fprint(w, `{"kind":"APIResourceList","groupVersion":"admissionregistration.k8s.io/v1","resources":[{"name":"mutatingwebhookconfigurations","kind":"MutatingWebhookConfiguration","namespaced":false,"verbs":["list"]},{"name":"validatingwebhookconfigurations","kind":"ValidatingWebhookConfiguration","namespaced":false,"verbs":["list"]}]}`)
 				case "/apis/rbac.authorization.k8s.io/v1":
 					fmt.Fprint(w, `{"kind":"APIResourceList","groupVersion":"rbac.authorization.k8s.io/v1","resources":[{"name":"rolebindings","kind":"RoleBinding","namespaced":true,"verbs":["list"]},{"name":"clusterrolebindings","kind":"ClusterRoleBinding","namespaced":false,"verbs":["list"]},{"name":"roles","kind":"Role","namespaced":true,"verbs":["list"]},{"name":"clusterroles","kind":"ClusterRole","namespaced":false,"verbs":["list"]}]}`)
 				case "/apis/apps/v1":
@@ -88,7 +94,13 @@ func TestSyntheticChecksLoadTheirOwnResources(t *testing.T) {
 				case "/apis/rbac.authorization.k8s.io/v1/clusterrolebindings", "/apis/rbac.authorization.k8s.io/v1/clusterroles":
 					fmt.Fprint(w, `{"apiVersion":"rbac.authorization.k8s.io/v1","kind":"List","items":[]}`)
 				case "/api/v1/pods":
-					fmt.Fprint(w, `{"apiVersion":"v1","kind":"PodList","items":[{"kind":"Pod","metadata":{"name":"worker","namespace":"app"},"spec":{"serviceAccountName":"worker"}}]}`)
+					fmt.Fprint(w, `{"apiVersion":"v1","kind":"PodList","items":[{"kind":"Pod","metadata":{"name":"worker","namespace":"app"},"spec":{"serviceAccountName":"worker","imagePullSecrets":[{"name":"registry"}]}}]}`)
+				case "/api/v1/serviceaccounts":
+					fmt.Fprint(w, `{"apiVersion":"v1","kind":"ServiceAccountList","items":[]}`)
+				case "/apis/admissionregistration.k8s.io/v1/mutatingwebhookconfigurations":
+					fmt.Fprint(w, `{"apiVersion":"admissionregistration.k8s.io/v1","kind":"MutatingWebhookConfigurationList","items":[{"metadata":{"name":"policy"},"webhooks":[{"name":"policy.example.com","failurePolicy":"Ignore","sideEffects":"None"}]}]}`)
+				case "/apis/admissionregistration.k8s.io/v1/validatingwebhookconfigurations":
+					fmt.Fprint(w, `{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingWebhookConfigurationList","items":[]}`)
 				case "/apis/apps/v1/deployments":
 					fmt.Fprint(w, `{"apiVersion":"apps/v1","kind":"DeploymentList","items":[{"kind":"Deployment","metadata":{"name":"app","namespace":"app"},"spec":{"replicas":1,"strategy":{"type":"Recreate"},"revisionHistoryLimit":0,"template":{"spec":{"dnsPolicy":"Default","containers":[{"name":"app","image":"ubuntu:18.04"}]}}}}]}`)
 				case "/apis/apps/v1/statefulsets", "/apis/apps/v1/daemonsets":

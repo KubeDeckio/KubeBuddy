@@ -58,6 +58,20 @@ func TestPodSecurityAndHygieneChecks(t *testing.T) {
 	}
 }
 
+func TestImagePullSecretsIncludeNonDefaultServiceAccounts(t *testing.T) {
+	cache := map[string][]map[string]any{
+		"pods": {},
+		"serviceaccounts": {
+			correctionDocument(t, `{"metadata":{"name":"builder","namespace":"app"},"imagePullSecrets":[{"name":"registry"}]}`),
+			correctionDocument(t, `{"metadata":{"name":"default","namespace":"app"}}`),
+		},
+	}
+	findings, err := runSEC028(checks.Check{}, map[string]any{}, cache)
+	if err != nil || len(findings) != 1 || findings[0].Resource != "serviceaccount/builder" {
+		t.Fatalf("got %+v, error %v; want non-default service account finding", findings, err)
+	}
+}
+
 func TestCorrectedAKSCatalogue(t *testing.T) {
 	catalogue, err := checks.LoadCatalog(filepath.Join("..", "..", "checks", "aks"))
 	if err != nil {

@@ -1032,47 +1032,46 @@ func runSEC028(check checks.Check, item map[string]any, cache map[string][]map[s
 	}
 	var findings []Finding
 	pods, err := getCachedItems(cache, "pods")
-	if err == nil {
-		for _, pod := range pods {
-			var names []string
-			for _, secret := range asSlice(mustResolve(pod, "spec.imagePullSecrets")) {
-				if name := stringifyLookup(secret, "name"); name != "" {
-					names = append(names, name)
-				}
+	if err != nil {
+		return nil, fmt.Errorf("load pods: %w", err)
+	}
+	for _, pod := range pods {
+		var names []string
+		for _, secret := range asSlice(mustResolve(pod, "spec.imagePullSecrets")) {
+			if name := stringifyLookup(secret, "name"); name != "" {
+				names = append(names, name)
 			}
-			if len(names) == 0 {
-				continue
-			}
-			findings = append(findings, Finding{
-				Namespace: namespaceOf(pod),
-				Resource:  "pod/" + stringifyLookup(pod, "metadata.name"),
-				Value:     strings.Join(names, ", "),
-				Message:   "Pod uses imagePullSecrets; prefer short-lived registry credentials where supported.",
-			})
 		}
+		if len(names) == 0 {
+			continue
+		}
+		findings = append(findings, Finding{
+			Namespace: namespaceOf(pod),
+			Resource:  "pod/" + stringifyLookup(pod, "metadata.name"),
+			Value:     strings.Join(names, ", "),
+			Message:   "Pod uses imagePullSecrets; prefer short-lived registry credentials where supported.",
+		})
 	}
 	serviceAccounts, err := getCachedItems(cache, "serviceaccounts")
-	if err == nil {
-		for _, sa := range serviceAccounts {
-			if stringifyLookup(sa, "metadata.name") != "default" {
-				continue
+	if err != nil {
+		return nil, fmt.Errorf("load serviceaccounts: %w", err)
+	}
+	for _, sa := range serviceAccounts {
+		var names []string
+		for _, secret := range asSlice(mustResolve(sa, "imagePullSecrets")) {
+			if name := stringifyLookup(secret, "name"); name != "" {
+				names = append(names, name)
 			}
-			var names []string
-			for _, secret := range asSlice(mustResolve(sa, "imagePullSecrets")) {
-				if name := stringifyLookup(secret, "name"); name != "" {
-					names = append(names, name)
-				}
-			}
-			if len(names) == 0 {
-				continue
-			}
-			findings = append(findings, Finding{
-				Namespace: namespaceOf(sa),
-				Resource:  "serviceaccount/" + stringifyLookup(sa, "metadata.name"),
-				Value:     strings.Join(names, ", "),
-				Message:   "ServiceAccount uses imagePullSecrets; review rotation and consider short-lived registry credentials where supported.",
-			})
 		}
+		if len(names) == 0 {
+			continue
+		}
+		findings = append(findings, Finding{
+			Namespace: namespaceOf(sa),
+			Resource:  "serviceaccount/" + stringifyLookup(sa, "metadata.name"),
+			Value:     strings.Join(names, ", "),
+			Message:   "ServiceAccount uses imagePullSecrets; review rotation and consider short-lived registry credentials where supported.",
+		})
 	}
 	return findings, nil
 }
@@ -1105,7 +1104,7 @@ func runSEC030(check checks.Check, item map[string]any, cache map[string][]map[s
 	for _, kind := range []string{"mutatingwebhookconfigurations", "validatingwebhookconfigurations"} {
 		items, err := getCachedItems(cache, kind)
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("load %s: %w", kind, err)
 		}
 		for _, config := range items {
 			findings = append(findings, admissionWebhookFindings(config)...)

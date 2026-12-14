@@ -1,10 +1,63 @@
 package scan
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/KubeDeckio/KubeBuddy/internal/checks"
 )
+
+func TestAKSCatalogueWithContrastingClusterFixtures(t *testing.T) {
+	checksDir := filepath.Join("..", "..", "checks", "aks")
+	catalogue, err := checks.LoadCatalog(checksDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join("testdata", "aks-sample.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failing map[string]any
+	if err := json.Unmarshal(data, &failing); err != nil {
+		t.Fatal(err)
+	}
+	failing["identity"] = map[string]any{"type": "None"}
+	properties := failing["properties"].(map[string]any)
+	properties["currentKubernetesVersion"] = "1.22.0"
+	properties["addonProfiles"].(map[string]any)["kubeDashboard"] = map[string]any{"enabled": true}
+	data, err = json.Marshal(failing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failingPath := filepath.Join(t.TempDir(), "failing.json")
+	if err := os.WriteFile(failingPath, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name, path string
+		failing    bool
+	}{
+		{"passing", filepath.Join("testdata", "aks-passing.json"), false},
+		{"failing", failingPath, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := RunAKS(AKSOptions{ChecksDir: checksDir, InputFile: tt.path})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Checks) != len(catalogue.Checks) {
+				t.Fatalf("got %d AKS results for %d catalogue checks", len(result.Checks), len(catalogue.Checks))
+			}
+			for _, check := range result.Checks {
+				if (check.Total > 0) != tt.failing || check.SummaryMessage != "" {
+					t.Errorf("%s: findings=%d, summary=%q; want failing=%t", check.ID, check.Total, check.SummaryMessage, tt.failing)
+				}
+			}
+		})
+	}
+}
 
 func TestRunAKS(t *testing.T) {
 	t.Helper()

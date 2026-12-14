@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 * SEC016 in Headlamp now reports unconfined pod and container seccomp profiles instead of unrelated Windows HostProcess settings.
 * SEC008 detects secrets imported through `envFrom` in the CLI and Headlamp plugin, including ephemeral containers.
 * Synthetic RBAC, workload, security, and network checks load their required resources independently and report API failures rather than silently passing.
+* SEC028 includes non-default service accounts; SEC028 and SEC030 report unavailable Kubernetes API data instead of returning incomplete results.
 
 ## [0.0.39] - 2026-11-26
 
