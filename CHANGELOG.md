@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Security
 
+* Updated the Headlamp build dependency Vite to `6.4.6` to address a critical development-server vulnerability (CVE-2026-140097).
+* Updated transitive `semver` dependencies to address a moderate regular-expression denial-of-service advisory (GHSA-rfgr-cjwv-66j6).
 * Updated Headlamp development dependencies to address advisories affecting `cross-spawn`, `css-what`, `glob`, `minimatch`, `tar`, `terser`, and `ws`.
 * The low-severity `elliptic` development dependency advisory remains unresolved because no patched release is available.
 
