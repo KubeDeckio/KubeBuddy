@@ -4,12 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.0.40] - 2026-12-15
+## [0.0.40] - 2026-12-17
 
 ### Changed
 
 * Updated the Kubernetes Go client and related API modules to `0.37.4`, Azure `azcore` to `1.24.1` and `azidentity` to `1.15.0`, and `golang.org/x/term` to `0.49.0`.
 * Updated the release workflows' `actions/setup-node` and `softprops/action-gh-release` versions. Building the Headlamp plugin now requires Node.js 22.13.0 or newer.
+* Updated `golang.org/x/oauth2` to `0.38.0`.
 
 ### Security
 
